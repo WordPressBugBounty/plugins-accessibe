@@ -165,7 +165,17 @@ class AccessibeWp {
     public static function accessibe_admin_enqueue_scripts($accessibe_hook) {
 
         wp_enqueue_script('accessibe-admin-global', ACCESSIBE_WP_PLUGIN_URL . 'accessibe_inc/js/accessibe-global.js', array('jquery'), self::accessibe_get_plugin_version(), true);
-        wp_localize_script('accessibe-admin-global', 'accessibe_vars', array('run_tool_nonce' => wp_create_nonce('accessibe_run_tool')));
+        $accessibe_universal_origin = untrailingslashit(
+            wp_parse_url(ACCESSIBE_WP_UNIVERSAL_URL, PHP_URL_SCHEME) . '://' .
+            wp_parse_url(ACCESSIBE_WP_UNIVERSAL_URL, PHP_URL_HOST) .
+            (wp_parse_url(ACCESSIBE_WP_UNIVERSAL_URL, PHP_URL_PORT)
+                ? ':' . wp_parse_url(ACCESSIBE_WP_UNIVERSAL_URL, PHP_URL_PORT)
+                : '')
+        );
+        wp_localize_script('accessibe-admin-global', 'accessibe_vars', array(
+            'run_tool_nonce' => wp_create_nonce('accessibe_run_tool'),
+            'universal_origin' => $accessibe_universal_origin,
+        ));
 
         $accessibe_pointers = get_option(ACCESSIBE_WP_POINTERS_KEY);
 
@@ -231,8 +241,8 @@ class AccessibeWp {
             echo "<script>(function(){var s=document.createElement('script');var e = !document.body ? document.querySelector('head'):document.body;s.src='https://acsbapp.com/apps/app/dist/js/app.js';s.setAttribute('data-source', 'WordPress');s.setAttribute('data-plugin-version', '".esc_js(self::accessibe_get_plugin_version())."');s.defer=true;s.onload=function(){acsbJS.init({
                 statementLink     : '" . esc_url($accessibe_options['statementLink']) . "',
                 footerHtml        : '" . esc_html($accessibe_options['footerHtml']) . "',
-                hideMobile        : " . esc_html($accessibe_options['hideMobile']) . ",
-                hideTrigger       : " . esc_html($accessibe_options['hideTrigger']) . ",
+                hideMobile        : " . wp_json_encode(filter_var($accessibe_options['hideMobile'], FILTER_VALIDATE_BOOLEAN)) . ",
+                hideTrigger       : " . wp_json_encode(filter_var($accessibe_options['hideTrigger'], FILTER_VALIDATE_BOOLEAN)) . ",
                 language          : '" . esc_html($accessibe_options['language']) . "',
                 position          : '" . esc_html($accessibe_options['position']) . "',
                 leadColor         : '" . esc_html($accessibe_options['leadColor']) . "',
@@ -242,14 +252,14 @@ class AccessibeWp {
                 triggerPositionY  : '" . esc_html($accessibe_options['triggerPositionY']) . "',
                 triggerIcon       : '" . esc_html($accessibe_options['triggerIcon']) . "',
                 triggerSize       : '" . esc_html($accessibe_options['triggerSize']) . "',
-                triggerOffsetX    : " . esc_html($accessibe_options['triggerOffsetX']) . ",
-                triggerOffsetY    : " . esc_html($accessibe_options['triggerOffsetY']) . ",
+                triggerOffsetX    : " . wp_json_encode((int) $accessibe_options['triggerOffsetX']) . ",
+                triggerOffsetY    : " . wp_json_encode((int) $accessibe_options['triggerOffsetY']) . ",
                 mobile            : {
                     triggerSize       : '" . (isset($accessibe_options['mobileTriggerSize']) ? esc_html($accessibe_options['mobileTriggerSize']) : esc_html($accessibe_options['mobile_triggerSize'])) . "',
                     triggerPositionX  : '" . (isset($accessibe_options['mobileTriggerPositionX']) ? esc_html($accessibe_options['mobileTriggerPositionX']) : esc_html($accessibe_options['mobile_triggerPositionX'])) . "',
                     triggerPositionY  : '" . (isset($accessibe_options['mobileTriggerPositionY']) ? esc_html($accessibe_options['mobileTriggerPositionY']) : esc_html($accessibe_options['mobile_triggerPositionY'])) . "',
-                    triggerOffsetX    : " . (isset($accessibe_options['mobileTriggerOffsetX']) ? esc_html($accessibe_options['mobileTriggerOffsetX']) : esc_html($accessibe_options['mobile_triggerOffsetX'])) . ",
-                    triggerOffsetY    : " . (isset($accessibe_options['mobileTriggerOffsetY']) ? esc_html($accessibe_options['mobileTriggerOffsetY']) : esc_html($accessibe_options['mobile_triggerOffsetY'])) . ",
+                    triggerOffsetX    : " . wp_json_encode((int) (isset($accessibe_options['mobileTriggerOffsetX']) ? $accessibe_options['mobileTriggerOffsetX'] : $accessibe_options['mobile_triggerOffsetX'])) . ",
+                    triggerOffsetY    : " . wp_json_encode((int) (isset($accessibe_options['mobileTriggerOffsetY']) ? $accessibe_options['mobileTriggerOffsetY'] : $accessibe_options['mobile_triggerOffsetY'])) . ",
                     triggerRadius     : '" . (isset($accessibe_options['mobileTriggerRadius']) ? esc_html($accessibe_options['mobileTriggerRadius']) : esc_html($accessibe_options['mobile_triggerRadius'])) . "'
                 }
             });
@@ -527,6 +537,11 @@ class AccessibeWp {
 
     public static function accessibe_logout() {
         check_ajax_referer( 'accessibe_run_tool' );
+
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(['message' => 'Unauthorized'], 403);
+        }
+        
         $current_data = json_decode(get_option(ACCESSIBE_WP_OPTIONS_KEY));
         if($current_data) {
           $current_data->activeLicenseId = '';
@@ -933,15 +948,24 @@ class AccessibeWp {
         $widgetConfig = json_decode(json_encode($widgetConfig), true);
     }
 
-    // Sanitize the data
+    $bool_keys = array('hideMobile', 'hideTrigger');
+    $int_keys = array('triggerOffsetX', 'triggerOffsetY', 'mobileTriggerOffsetX', 'mobileTriggerOffsetY');
+
     foreach ($widgetConfig as $key => $value) {
+        if (in_array($key, $bool_keys, true)) {
+            $widgetConfig[$key] = filter_var($value, FILTER_VALIDATE_BOOLEAN) ? 'true' : 'false';
+            continue;
+        }
+        if (in_array($key, $int_keys, true)) {
+            $widgetConfig[$key] = (string) (int) $value;
+            continue;
+        }
         if (empty($value)) {
             $widgetConfig[$key] = '';
         }
-        $widgetConfig[$key] = sanitize_text_field($value); // sanitize text values
+        $widgetConfig[$key] = sanitize_text_field($value);
     }
 
-    // Convert the sanitized array back into an object
     return (object) $widgetConfig;
   }
 

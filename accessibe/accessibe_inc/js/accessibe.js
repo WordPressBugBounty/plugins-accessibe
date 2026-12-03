@@ -1,5 +1,25 @@
 
 const ACSB_UNI_IFRAME_ID = 'accessibe-universal-iframe';
+const ACSB_UNIVERSAL_ORIGIN = (typeof accessibe_vars !== 'undefined' && accessibe_vars.universal_origin)
+  ? accessibe_vars.universal_origin
+  : 'https://universal.accessibe.com';
+
+function isTrustedUniversalMessage(event) {
+  if (event.origin !== ACSB_UNIVERSAL_ORIGIN) {
+    return false;
+  }
+  const iframe = document.getElementById(ACSB_UNI_IFRAME_ID);
+  return !!(iframe && iframe.contentWindow && event.source === iframe.contentWindow);
+}
+
+function isHttpUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null;
+  } catch (e) {
+    return null;
+  }
+}
 const AcsbStore = {
   isIframeReady: false,
   jQueryReady: false,
@@ -100,7 +120,7 @@ const API = {
           if (iframeRef) {
             iframeRef.contentWindow.postMessage(
                 { eventName: 'request-logout', data: {} },
-                '*'
+                ACSB_UNIVERSAL_ORIGIN
             );
           }
       }
@@ -118,7 +138,7 @@ const API = {
     //sendMerchantDetails();
   },
   sendDataToIframe: (eventName, data, additionalData={}) => {
-    document.getElementById(ACSB_UNI_IFRAME_ID).contentWindow.postMessage({ eventName, data, additionalData }, '*');
+    document.getElementById(ACSB_UNI_IFRAME_ID).contentWindow.postMessage({ eventName, data, additionalData }, ACSB_UNIVERSAL_ORIGIN);
     Logger.log(eventName, data);
   },
   sendDomainVerificationRequest: (type, path, domain) => {
@@ -133,10 +153,13 @@ jQuery(document).ready(async ($) => {
 });
 
 window.addEventListener('message', async (event) => {
-    let response;
-    if (event.data.eventName){
-      Logger.log(event.data.eventName, event.data);
+    if (!isTrustedUniversalMessage(event)) {
+      return;
     }
+    if (!event.data || typeof event.data !== 'object' || !event.data.eventName) {
+      return;
+    }
+    Logger.log(event.data.eventName, event.data);
     switch (event.data.eventName) {
       case 'iframe-ready':
         AcsbStore.isIframeReady = true;
@@ -181,9 +204,12 @@ window.addEventListener('message', async (event) => {
         await API.modifyConfig(event.data.data.widgetConfig);
         break;
       case 'redirect-to-url':
-        const { add_redirect_url_with_key: redirectUrlKey, url: targetUrl } = event.data.data;
-        const urlToRedirect = new URL(targetUrl);
-        if (redirectUrlKey) {
+        const { add_redirect_url_with_key: redirectUrlKey, url: targetUrl } = event.data.data || {};
+        const urlToRedirect = isHttpUrl(targetUrl);
+        if (!urlToRedirect) {
+          break;
+        }
+        if (typeof redirectUrlKey === 'string' && /^[a-zA-Z0-9_-]+$/.test(redirectUrlKey)) {
           urlToRedirect.searchParams.set(redirectUrlKey, window.location.href);
         }
         window.location.href = urlToRedirect.href;

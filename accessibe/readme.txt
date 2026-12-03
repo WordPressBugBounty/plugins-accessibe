@@ -2,8 +2,8 @@
 Contributors: accessiBe
 Tags: accessibility, web accessibility, wordpress accessibility, ada, wcag, accessible, a11y
 Requires at least: 4.7
-Tested up to: 6.9
-Stable tag: 2.13
+Tested up to: 7.1
+Stable tag: 2.14
 Requires PHP: 7.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -56,6 +56,9 @@ Yes. You can use accessWidget for free during a 7-day free trial.
 = How much do paid plans cost? =
 Plans start at $490 a year (or $59/mo), and vary depending on your website’s monthly traffic.
 
+= Where do I report security bugs found in this plugin? =
+Please report security bugs found in the source code of the Web Accessibility By accessiBe plugin through the [Patchstack Vulnerability Disclosure  Program](https://patchstack.com/database/vdp/9e5fbcbc-793b-4114-8ddd-2853dcfd842b). The Patchstack team will assist you with verification, CVE assignment, and notify the developers of this plugin.
+
 == Installation ==
 1. Download the plugin file.
 2. In your WordPress dashboard go to **Plugins** > **Add New** > **Upload Plugin** and select the file you downloaded in the previous step.
@@ -67,6 +70,10 @@ Plans start at $490 a year (or $59/mo), and vary depending on your website’s m
 See [here](https://accessibe.com/support/installation/how-to-install-accessibe-on-a-wordpress-website) for details.
 
 == Changelog ==
+= v2.14 =
+* 2026-12-02
+* security fixes
+
 = v2.13 =
 * 2026-02-23
 * security fixes
